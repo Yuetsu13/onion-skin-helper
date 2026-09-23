@@ -10,6 +10,7 @@ if [[ "${1:-}" == "--test" ]]; then
 fi
 xcrun swiftc -O OnionSkin.swift -module-cache-path build/module-cache -o "$APP/Contents/MacOS/OnionSkin"
 cp Info.plist "$APP/Contents/Info.plist"
-cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp AppIcon.icns "$APP/Contents/Resources/OnionIcon.icns"
+cp AppIcon.png "$APP/Contents/Resources/OnionIcon.png"
 codesign --force --sign - "$APP"
 printf '已构建：%s\n' "$PWD/$APP"

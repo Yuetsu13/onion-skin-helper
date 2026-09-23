@@ -34,17 +34,22 @@ final class App: NSObject, NSApplicationDelegate {
     var timer: Timer?
     var trackingTimer: Timer?
     let detector = PhotoDetector()
-    var following = false
+    var following = UserDefaults.standard.bool(forKey: "following")
     var calibration: [Double]? = UserDefaults.standard.array(forKey: "calibration") as? [Double]
     let trackingStatus = NSTextField(wrappingLabelWithString: "照片长宽比自动锁定。开启跟随可对齐 EOS 实时取景。")
+    let permissionStatus = NSTextField(wrappingLabelWithString: "正在检查权限…")
+    let captureButton = NSButton(title: "允许读取 EOS 画面…", target: nil, action: nil)
     let followButton = NSButton(checkboxWithTitle: "自动对齐并跟随 EOS 实时取景", target: nil, action: nil)
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let url = Bundle.main.url(forResource: "OnionIcon", withExtension: "png"), let icon = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = icon
+        }
         let menu = NSMenu()
         let root = NSMenuItem(); menu.addItem(root)
         let appMenu = NSMenu(); root.submenu = appMenu
         appMenu.addItem(withTitle: "退出洋葱皮助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         NSApp.mainMenu = menu
-        controls = NSWindow(contentRect: NSRect(x: 80, y: 120, width: 430, height: 550), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        controls = NSWindow(contentRect: NSRect(x: 80, y: 120, width: 430, height: 590), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         controls.title = "洋葱皮助手 · 控制台"
         controls.isReleasedWhenClosed = false
         let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
@@ -66,12 +71,15 @@ final class App: NSObject, NSApplicationDelegate {
         actions.addArrangedSubview(button("立即刷新", #selector(refresh)))
         actions.addArrangedSubview(button("显示参考图", #selector(showPreview)))
         stack.addArrangedSubview(actions)
-        followButton.target = self; followButton.action = #selector(followChanged(_:)); stack.addArrangedSubview(followButton)
+        followButton.state = following ? .on : .off; followButton.target = self; followButton.action = #selector(followChanged(_:)); stack.addArrangedSubview(followButton)
         let calibrationRow = NSStackView(); calibrationRow.spacing = 10
         calibrationRow.addArrangedSubview(button("保存当前位置为校准", #selector(calibrate)))
         calibrationRow.addArrangedSubview(button("恢复自动识别", #selector(resetCalibration)))
         stack.addArrangedSubview(calibrationRow)
-        stack.addArrangedSubview(button("允许读取 EOS 画面…", #selector(allowCapture)))
+        captureButton.target = self; captureButton.action = #selector(allowCapture)
+        stack.addArrangedSubview(captureButton)
+        permissionStatus.font = .systemFont(ofSize: 12)
+        stack.addArrangedSubview(permissionStatus)
         trackingStatus.font = .systemFont(ofSize: 12); stack.addArrangedSubview(trackingStatus)
         status.font = .systemFont(ofSize: 12); stack.addArrangedSubview(status)
         let hint = NSTextField(wrappingLabelWithString: "拖动参考图窗口标题栏来移动；拖动窗口边缘来缩放。\n可覆盖在 EOS 实时取景上，也可放在旁边对照。")
@@ -86,7 +94,7 @@ final class App: NSObject, NSApplicationDelegate {
         controls.makeKeyAndOrderFront(nil); preview.orderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in if self?.automatic == true { self?.scan() } }
-        trackingTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.trackEOS() }
+        trackingTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.updatePermissionStatus(); self?.trackEOS() }
         if let path = UserDefaults.standard.string(forKey: "folder") { setFolder(URL(fileURLWithPath: path)) }
     }
     @objc func choose() {
@@ -166,8 +174,15 @@ func cocoaRect(_ rect: CGRect) -> CGRect {
     return CGRect(x:rect.minX,y:top-rect.maxY,width:rect.width,height:rect.height)
 }
 extension App {
+    func updatePermissionStatus() {
+        let ax = AXIsProcessTrusted(), capture = CGPreflightScreenCaptureAccess()
+        permissionStatus.stringValue = "辅助功能：" + (ax ? "已授权" : "未授权") + " · 屏幕读取：" + (capture ? "已授权" : "未授权")
+        captureButton.title = capture ? "屏幕读取已授权" : "允许读取 EOS 画面…"
+        captureButton.isEnabled = !capture
+    }
     @objc func followChanged(_ sender: NSButton) {
         following = sender.state == .on
+        UserDefaults.standard.set(following, forKey: "following")
         detector.reset()
         if following && !AXIsProcessTrusted() {
             trackingStatus.stringValue = "请在系统设置 → 隐私与安全性 → 辅助功能，允许洋葱皮助手。授权后会自动开始跟随。"
